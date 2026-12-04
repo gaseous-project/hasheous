@@ -73,6 +73,7 @@ public static class StartupExtensions
             options.CacheProfiles.Add("None", new CacheProfile { Duration = 1, Location = ResponseCacheLocation.Any, VaryByQueryKeys = new[] { "*" } });
             options.CacheProfiles.Add("Default30", new CacheProfile { Duration = 30, Location = ResponseCacheLocation.Any, VaryByQueryKeys = new[] { "*" } });
             options.CacheProfiles.Add("5Minute", new CacheProfile { Duration = 300, Location = ResponseCacheLocation.Any, VaryByQueryKeys = new[] { "*" } });
+            options.CacheProfiles.Add("1Day", new CacheProfile { Duration = 86400, Location = ResponseCacheLocation.Any, VaryByQueryKeys = new[] { "*" } });
             options.CacheProfiles.Add("7Days", new CacheProfile { Duration = 604800, Location = ResponseCacheLocation.Any, VaryByQueryKeys = new[] { "*" } });
             options.CacheProfiles.Add("MaxDays", new CacheProfile { Duration = int.MaxValue, Location = ResponseCacheLocation.Any, VaryByQueryKeys = new[] { "*" } });
         });
@@ -119,6 +120,19 @@ public static class StartupExtensions
 
     /// <summary>
     /// Configures large request body limits and forwarded headers (X-Forwarded-*).
+    /// 
+    /// The forwarded headers middleware processes X-Forwarded-For, X-Forwarded-Proto, and X-Forwarded-Host headers
+    /// only when the immediate connection peer is a trusted proxy (configured via Config.TrustedProxies).
+    /// Without trusted proxies configured, these headers are ignored and HttpContext.Connection.RemoteIpAddress
+    /// reflects the direct peer address only.
+    /// 
+    /// For multi-hop scenarios (e.g., CloudFlare -> Reverse Proxy -> Hasheous):
+    /// - CloudFlare or other edge services send client IP via X-Forwarded-For
+    /// - An intermediate reverse proxy receives and validates this header, then forwards it
+    /// - That reverse proxy's IP must be added to TrustedProxies for the final hop to Hasheous
+    /// - Hasheous trusts only the direct peer (reverse proxy) to read and populate forwarded headers
+    /// 
+    /// See docs/IP-Detection.md for detailed configuration and examples.
     /// </summary>
     public static IServiceCollection AddHasheousUploadAndForwardingLimits(this IServiceCollection services)
     {
@@ -132,10 +146,35 @@ public static class StartupExtensions
         });
         services.Configure<ForwardedHeadersOptions>(options =>
         {
+            // Clear any default network/proxy entries to enforce explicit trust configuration only.
+            options.KnownIPNetworks.Clear();
+            options.KnownProxies.Clear();
+
+            // Process client address and scheme headers, but do not accept forwarded hosts.
+            // RequireHeaderSymmetry = false: allow headers to be present without expecting all forwarding headers.
             options.RequireHeaderSymmetry = false;
             options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-            options.KnownProxies.Clear();
-            options.KnownNetworks.Clear();
+
+            // Add each configured trusted proxy to the allowed list.
+            // These IPs must be the direct connection peer that forwards traffic to Hasheous.
+            foreach (string proxyAddress in Config.TrustedProxies)
+            {
+                if (!IPAddress.TryParse(proxyAddress, out IPAddress? trustedProxy))
+                {
+                    throw new InvalidOperationException($"Configured trusted proxy '{proxyAddress}' is not a valid IP address.");
+                }
+
+                if (!options.KnownProxies.Contains(trustedProxy))
+                {
+                    options.KnownProxies.Add(trustedProxy);
+                }
+            }
+
+            // Empty trust lists otherwise cause the middleware to trust every peer.
+            if (options.KnownProxies.Count == 0)
+            {
+                options.ForwardedHeaders = ForwardedHeaders.None;
+            }
         });
         return services;
     }
@@ -702,5 +741,24 @@ public static class StartupExtensions
         };
         maintenanceQueueItem.ForceExecute();
         QueueProcessor.QueueItems.Add(maintenanceQueueItem);
+    }
+
+    public static void ConfigureLanguageImporter(this WebApplication app)
+    {
+        // re-import the embedded localisation languages and translations into the system
+        var embeddedLocalisationLanguages = Localisation.LoadLocalisationItemFromEmbeddedResourceAsync("en").Result;
+        if (embeddedLocalisationLanguages != null)
+        {
+            Localisation.ImportLocalisationFileAsync(embeddedLocalisationLanguages).Wait();
+
+            Localisation.SetLanguageAvailablity(true, embeddedLocalisationLanguages.FullCode).Wait();
+        }
+
+        QueueProcessor.QueueItem languageImporterQueueItem = new QueueProcessor.QueueItem(QueueItemType.LanguageImporter, 60, true)
+        {
+            Task = new Classes.ProcessQueue.LanguageImporter()
+        };
+        languageImporterQueueItem.ForceExecute();
+        QueueProcessor.QueueItems.Add(languageImporterQueueItem);
     }
 }

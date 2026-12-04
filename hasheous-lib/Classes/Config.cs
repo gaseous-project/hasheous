@@ -65,6 +65,20 @@ namespace Classes
             }
         }
 
+        public static string[] TrustedProxies
+        {
+            get
+            {
+                string? trustedProxies = Environment.GetEnvironmentVariable("trustedproxies");
+                if (!string.IsNullOrWhiteSpace(trustedProxies))
+                {
+                    return trustedProxies.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                }
+
+                return _config.TrustedProxies ?? Array.Empty<string>();
+            }
+        }
+
         /// <summary>
         /// Gets the database configuration settings.
         /// </summary>
@@ -615,6 +629,19 @@ namespace Classes
             public string[] TrustedHosts = Array.Empty<string>();
 
             /// <summary>
+            /// Gets or sets IP addresses allowed to provide forwarded headers (X-Forwarded-For, X-Forwarded-Proto, X-Forwarded-Host).
+            /// These must be the exact IP addresses of proxies that connect directly to Hasheous.
+            /// 
+            /// For multi-hop setups (e.g., CloudFlare -> Reverse Proxy -> Hasheous):
+            /// - Only the reverse proxy's IP should be configured here (the one connecting directly to Hasheous)
+            /// - The reverse proxy must validate and set X-Forwarded-For with the client IP before forwarding to Hasheous
+            /// - Hasheous will then trust the X-Forwarded-For header from that proxy only
+            /// 
+            /// Individual IP addresses only; CIDR ranges are not supported. See docs/IP-Detection.md for examples.
+            /// </summary>
+            public string[] TrustedProxies = Array.Empty<string>();
+
+            /// <summary>
             /// Gets or sets the library configuration settings, including paths for metadata, uploads, and dumps.
             /// </summary>
             [JsonIgnore]
@@ -894,6 +921,17 @@ namespace Classes
                     get
                     {
                         return Path.Combine(LibraryRootDirectory, "Dumps");
+                    }
+                }
+
+                /// <summary>
+                /// Gets the directory path for library localisation files.
+                /// </summary>
+                public string LibraryLocalisationDirectory
+                {
+                    get
+                    {
+                        return Path.Combine(LibraryRootDirectory, "Localisation");
                     }
                 }
 
