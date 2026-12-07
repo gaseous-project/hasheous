@@ -641,13 +641,53 @@ public static class StartupExtensions
                             return;
                         }
                     }
-                    DataObjects dataObjects = new DataObjects();
-                    var item = await dataObjects.GetDataObject(id);
-                    if (item != null)
+
+                    // get the data object details from the database
+                    string sql = "SELECT * FROM `hasheous`.`DataObject` WHERE `hasheous`.`DataObject`.Id = @id";
+                    Dictionary<string, object> dbDict = new Dictionary<string, object>
                     {
-                        var title = WebUtility.HtmlEncode($"Hasheous - {item.Name}" ?? $"Item {id}");
-                        var desc = WebUtility.HtmlEncode(item.Attributes?.FirstOrDefault(a => a.attributeName == hasheous_server.Models.AttributeItem.AttributeName.Description)?.Value.ToString() ?? "");
-                        var dataobjectImage = WebUtility.HtmlDecode(item.Attributes?.FirstOrDefault(a => a.attributeName == hasheous_server.Models.AttributeItem.AttributeName.Logo)?.Value.ToString() ?? "");
+                        { "@id", id }
+                    };
+                    var dbResult = await Config.database.ExecuteCMDAsync(sql, dbDict);
+
+                    if (dbResult.Rows.Count > 0)
+                    {
+                        // get the data object attributes
+                        sql = "SELECT * FROM `hasheous`.`DataObject_Attributes` WHERE `hasheous`.`DataObject_Attributes`.DataObjectId = @id AND `hasheous`.`DataObject_Attributes`.AttributeName IN (0, 3, 22)";
+                        var item = await Config.database.ExecuteCMDDictAsync(sql, dbDict);
+
+                        var title = WebUtility.HtmlEncode($"Hasheous - {dbResult.Rows[0]["Name"]}" ?? $"Item {id}");
+                        string desc = "";
+                        string aiDesc = "";
+                        string dataobjectImage = "";
+
+                        // find the entries in the dictionary we need
+                        foreach (var kvp in item)
+                        {
+                            if (kvp.ContainsKey("AttributeName") && !String.IsNullOrWhiteSpace(kvp["AttributeValue"].ToString()))
+                            {
+                                switch (int.Parse(kvp["AttributeName"].ToString()))
+                                {
+                                    case 0:
+                                        desc = kvp["AttributeValue"].ToString();
+                                        break;
+                                    case 22:
+                                        aiDesc = kvp["AttributeValue"].ToString();
+                                        break;
+                                    case 3:
+                                        dataobjectImage = kvp["AttributeValue"].ToString();
+                                        if (dataobjectImage != null && dataobjectImage.Contains(":"))
+                                            dataobjectImage = dataobjectImage.Split(':')[0];
+                                        break;
+                                }
+                            }
+                        }
+
+                        if (String.IsNullOrWhiteSpace(desc) && !String.IsNullOrWhiteSpace(aiDesc))
+                        {
+                            desc = aiDesc;
+                        }
+
                         string image = "/images/logo.svg";
                         if (!string.IsNullOrEmpty(dataobjectImage))
                         {
