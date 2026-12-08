@@ -126,6 +126,7 @@ namespace hasheous_server.Classes
             }
             else
             {
+                source.AutoOrient();
                 var blurredBg = source.Clone();
                 blurredBg.Resize(new MagickGeometry(300, 158) { FillArea = true });
                 blurredBg.Crop(300, 158, Gravity.Center);
@@ -151,8 +152,8 @@ namespace hasheous_server.Classes
                 canvas.Composite(shadow, Gravity.Center, CompositeOperator.Over);
                 canvas.Composite(foreground, Gravity.Center, CompositeOperator.Over);
 
-                // 5. Encode as optimized JPEG
-                canvas.Format = MagickFormat.Jpeg;
+                // 5. Encode as optimized PNG
+                canvas.Format = MagickFormat.Png;
                 canvas.Quality = 85;
                 canvas.Strip();
 
