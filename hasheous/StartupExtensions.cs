@@ -705,9 +705,9 @@ public static class StartupExtensions
                                 {
                                     var file = files[0];
                                     var ext = Path.GetExtension(file).ToLower();
-                                    if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" || ext == ".avif" || ext == ".gif" || ext == ".svg" || ext == ".bmp" || ext == ".tiff" || ext == ".tif" || ext == ".ico" || ext == ".jfif" || ext == ".pjpeg" || ext == ".pjp")
+                                    if (ext == ".svg" || ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" || ext == ".avif" || ext == ".gif" || ext == ".svg" || ext == ".bmp" || ext == ".tiff" || ext == ".tif" || ext == ".ico" || ext == ".jfif" || ext == ".pjpeg" || ext == ".pjp")
                                     {
-                                        image = $"{context.Request.Scheme}://{context.Request.Host}/api/v1/images/{dataobjectImage}{ext}";
+                                        image = $"{context.Request.Scheme}://{context.Request.Host}/api/v1/images/og_{dataobjectImage}.png";
                                     }
                                 }
                             }

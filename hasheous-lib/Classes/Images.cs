@@ -1,6 +1,7 @@
 using System.Data;
 using Classes;
 using hasheous_server.Models;
+using ImageMagick;
 
 namespace hasheous_server.Classes
 {
@@ -82,6 +83,80 @@ namespace hasheous_server.Classes
                     extension = data.Rows[0]["Extension"] as string
                 };
                 return image;
+            }
+        }
+
+        public async Task<ImageItem?> GetOpenGraphImage(string sha1hash)
+        {
+            var image = await GetImage(sha1hash);
+            if (image == null)
+            {
+                return null;
+            }
+
+            // return the generated open graph image
+            image.content = GenerateOpenGraphCard(new MemoryStream(image.content), image.extension == ".svg");
+            image.mimeType = "image/png";
+            image.extension = ".png";
+
+            return image;
+        }
+
+        private static byte[] GenerateOpenGraphCard(Stream coverArtStream, bool isSvg = false)
+        {
+            const uint canvasWidth = 1200;
+            const uint canvasHeight = 630;
+            const uint padding = 40;
+            const uint maxForegroundWidth = canvasWidth - (padding * 2);
+            const uint maxForegroundHeight = canvasHeight - (padding * 2);
+
+            var readSettings = new MagickReadSettings
+            {
+                BackgroundColor = MagickColors.Transparent,
+                Density = isSvg ? new Density(300, 300) : null
+            };
+
+            using var source = new MagickImage(coverArtStream, readSettings);
+
+            // 1. Create the 1200 x 630 canvas (solid white for SVGs, blurred cover for raster images)
+            IMagickImage<byte> canvas;
+            if (isSvg)
+            {
+                canvas = new MagickImage(MagickColors.White, canvasWidth, canvasHeight);
+            }
+            else
+            {
+                var blurredBg = source.Clone();
+                blurredBg.Resize(new MagickGeometry(300, 158) { FillArea = true });
+                blurredBg.Crop(300, 158, Gravity.Center);
+                blurredBg.ResetPage();
+                blurredBg.Blur(0, 8);
+                blurredBg.Resize(canvasWidth, canvasHeight);
+                blurredBg.Evaluate(Channels.RGB, EvaluateOperator.Multiply, 0.65);
+                canvas = blurredBg;
+            }
+
+            using (canvas)
+            {
+                // 2. Scale the foreground to fit inside 1120 x 550 while preserving aspect ratio
+                using var foreground = source.Clone();
+                foreground.Resize(new MagickGeometry(maxForegroundWidth, maxForegroundHeight));
+
+                // 3. Add a subtle drop shadow (lighter on white SVG backgrounds so it stays crisp)
+                using var shadow = foreground.Clone();
+                var shadowOpacity = isSvg ? new Percentage(25) : new Percentage(65);
+                shadow.Shadow(0, 6, 10, shadowOpacity, MagickColors.Black);
+
+                // 4. Composite shadow and foreground centered onto the canvas
+                canvas.Composite(shadow, Gravity.Center, CompositeOperator.Over);
+                canvas.Composite(foreground, Gravity.Center, CompositeOperator.Over);
+
+                // 5. Encode as optimized JPEG
+                canvas.Format = MagickFormat.Jpeg;
+                canvas.Quality = 85;
+                canvas.Strip();
+
+                return canvas.ToByteArray();
             }
         }
     }
