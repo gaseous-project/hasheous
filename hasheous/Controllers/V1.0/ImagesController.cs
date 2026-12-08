@@ -29,7 +29,15 @@ namespace hasheous_server.Controllers.v1_0
             // remove any file extension from the id
             Id = Id.Split('.')[0];
 
-            ImageItem? image = await images.GetImage(Id);
+            ImageItem? image;
+            if (Id.StartsWith("og_"))
+            {
+                image = await images.GetOpenGraphImage(Id.Substring(3));
+            }
+            else
+            {
+                image = await images.GetImage(Id);
+            }
 
             if (image == null)
             {

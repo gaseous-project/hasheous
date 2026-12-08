@@ -48,7 +48,7 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseHasheousWebRequestMarker();
-// app.UseDataObjectDetailMetaInjection();
+app.UseDataObjectDetailMetaInjection();
 app.UseDefaultFiles();
 app.UseStaticFiles(new Microsoft.AspNetCore.Builder.StaticFileOptions
 {
