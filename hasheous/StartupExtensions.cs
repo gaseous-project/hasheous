@@ -622,6 +622,12 @@ public static class StartupExtensions
         {
             try
             {
+                if (!context.Request.Path.Equals("/index.html", StringComparison.OrdinalIgnoreCase) || !context.Request.Method.Equals("GET", StringComparison.OrdinalIgnoreCase))
+                {
+                    await next();
+                    return;
+                }
+
                 if (context.Request.Query.TryGetValue("page", out var pageVals)
                     && string.Equals(pageVals.FirstOrDefault(), "dataobjectdetail", StringComparison.OrdinalIgnoreCase)
                     && context.Request.Query.TryGetValue("id", out var idVals)
@@ -637,17 +643,58 @@ public static class StartupExtensions
                         if (!string.IsNullOrEmpty(cachedData))
                         {
                             html = html.Replace("<!--OG_INJECT-->", cachedData);
+                            context.Response.ContentType = "text/html; charset=utf-8";
                             await context.Response.WriteAsync(html);
                             return;
                         }
                     }
-                    DataObjects dataObjects = new DataObjects();
-                    var item = await dataObjects.GetDataObject(id);
-                    if (item != null)
+
+                    // get the data object details from the database
+                    string sql = "SELECT * FROM `DataObject` WHERE `DataObject`.`Id` = @id AND `DataObject`.`ObjectType` IN (0, 1, 2)";
+                    Dictionary<string, object> dbDict = new Dictionary<string, object>
                     {
-                        var title = WebUtility.HtmlEncode($"Hasheous - {item.Name}" ?? $"Item {id}");
-                        var desc = WebUtility.HtmlEncode(item.Attributes?.FirstOrDefault(a => a.attributeName == hasheous_server.Models.AttributeItem.AttributeName.Description)?.Value.ToString() ?? "");
-                        var dataobjectImage = WebUtility.HtmlDecode(item.Attributes?.FirstOrDefault(a => a.attributeName == hasheous_server.Models.AttributeItem.AttributeName.Logo)?.Value.ToString() ?? "");
+                        { "@id", id }
+                    };
+                    var dbResult = await Config.database.ExecuteCMDAsync(sql, dbDict);
+
+                    if (dbResult.Rows.Count > 0)
+                    {
+                        // get the data object attributes
+                        sql = "SELECT * FROM `DataObject_Attributes` WHERE `DataObject_Attributes`.`DataObjectId` = @id AND `DataObject_Attributes`.`AttributeName` IN (0, 3, 22)";
+                        var item = await Config.database.ExecuteCMDDictAsync(sql, dbDict);
+
+                        var title = WebUtility.HtmlEncode($"Hasheous - {dbResult.Rows[0]["Name"]}" ?? $"Item {id}");
+                        string desc = "";
+                        string aiDesc = "";
+                        string dataobjectImage = "";
+
+                        // find the entries in the dictionary we need
+                        foreach (var kvp in item)
+                        {
+                            if (kvp.ContainsKey("AttributeName") && kvp.ContainsKey("AttributeValue") && kvp["AttributeValue"] != null && !String.IsNullOrWhiteSpace(kvp["AttributeValue"].ToString()))
+                            {
+                                switch (int.Parse(kvp["AttributeName"].ToString()))
+                                {
+                                    case 0:
+                                        desc = kvp["AttributeValue"].ToString();
+                                        break;
+                                    case 22:
+                                        aiDesc = kvp["AttributeValue"].ToString();
+                                        break;
+                                    case 3:
+                                        dataobjectImage = kvp["AttributeValue"].ToString();
+                                        if (dataobjectImage != null && dataobjectImage.Contains(":"))
+                                            dataobjectImage = dataobjectImage.Split(':')[0];
+                                        break;
+                                }
+                            }
+                        }
+
+                        if (String.IsNullOrWhiteSpace(desc) && !String.IsNullOrWhiteSpace(aiDesc))
+                        {
+                            desc = aiDesc;
+                        }
+                        desc = WebUtility.HtmlEncode(desc);
                         string image = "/images/logo.svg";
                         if (!string.IsNullOrEmpty(dataobjectImage))
                         {
@@ -665,7 +712,8 @@ public static class StartupExtensions
                                 }
                             }
                         }
-                        var canonical = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}?page=dataobjectdetail&type={typeVals}&id={id}";
+                        string encodedType = WebUtility.HtmlEncode(typeVals);
+                        var canonical = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}?page=dataobjectdetail&type={encodedType}&id={id}";
                         var og = $@"
 <meta property=""og:type"" content=""website"">
 <meta property=""og:title"" content=""{title}"">
