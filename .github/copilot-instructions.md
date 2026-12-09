@@ -1,4 +1,4 @@
-﻿# Copilot instructions for the hasheous codebase
+# Copilot instructions for the hasheous codebase
 
 Use this to get productive fast. Follow the existing patterns in this repo over generic .NET advice.
 
