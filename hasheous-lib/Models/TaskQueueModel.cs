@@ -152,7 +152,7 @@ namespace hasheous_server.Models.Tasks
             // reset all child tasks for this queue item
             if (!this.ParentTaskId.HasValue)
             {
-                TaskManagement.GetAllTasks().Where(task => task.ParentTaskId == this.Id).ToList().ForEach(async task => await task.Reset());
+                TaskManagement.GetChildTasks(this.Id).ForEach(async task => await task.Reset());
             }
 
             switch (this.TaskName)

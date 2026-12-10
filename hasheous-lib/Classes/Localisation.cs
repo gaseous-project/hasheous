@@ -394,13 +394,13 @@ namespace hasheous_server.Classes
             if (locale == "en")
             {
                 // Reset all localisation tasks
-                TaskManagement.GetAllTasks().Where(task => task.TaskName == Models.Tasks.TaskType.AILocalisationGeneration || task.TaskName == Models.Tasks.TaskType.AILocalisationGenerationRegional).ToList().ForEach(async task => await task.Reset());
+                TaskManagement.GetTasks(task => task.TaskName == Models.Tasks.TaskType.AILocalisationGeneration || task.TaskName == Models.Tasks.TaskType.AILocalisationGenerationRegional).ToList().ForEach(async task => await task.Reset());
             }
             else
             {
                 // Reset localisation tasks for the specified locale and child locales
                 // get all tasks that start with the specified locale
-                var tasks = TaskManagement.GetAllTasks().Where(task => (task.TaskName == Models.Tasks.TaskType.AILocalisationGeneration || task.TaskName == Models.Tasks.TaskType.AILocalisationGenerationRegional) && task.Parameters != null && task.Parameters.ContainsKey("language") && task.Parameters["language"] == locale.Split("-")[0]).ToList();
+                var tasks = TaskManagement.GetTasks(task => (task.TaskName == Models.Tasks.TaskType.AILocalisationGeneration || task.TaskName == Models.Tasks.TaskType.AILocalisationGenerationRegional) && task.Parameters != null && task.Parameters.ContainsKey("language") && task.Parameters["language"] == locale.Split("-")[0]).ToList();
 
                 // get the culture for the requested locale
                 var culture = new System.Globalization.CultureInfo(locale);
