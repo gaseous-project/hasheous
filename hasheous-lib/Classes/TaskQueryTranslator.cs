@@ -148,6 +148,16 @@ namespace hasheous_server.Classes
                     }
                 }
 
+                // null-safe equality keeps LINQ semantics when either side is NULL at runtime
+                if (sqlOp == "=")
+                {
+                    return $"({Build(bin.Left)} <=> {Build(bin.Right)})";
+                }
+                if (sqlOp == "<>")
+                {
+                    return $"(NOT ({Build(bin.Left)} <=> {Build(bin.Right)}))";
+                }
+
                 return $"({Build(bin.Left)} {sqlOp} {Build(bin.Right)})";
             }
 
@@ -194,12 +204,17 @@ namespace hasheous_server.Classes
                         if (itemExpr is MemberExpression im && IsColumn(im) && Evaluate(collectionExpr) is IEnumerable items)
                         {
                             var names = new List<string>();
+                            bool hasNull = false;
                             foreach (var item in items)
                             {
+                                if (item == null) { hasNull = true; continue; }
                                 names.Add(AddParameter(item));
                             }
-                            // empty IN () is invalid SQL and can never match
-                            return names.Count == 0 ? "(1 = 0)" : $"({Column(im)} IN ({string.Join(", ", names)}))";
+
+                            string column = Column(im);
+                            // IN yields NULL for a NULL column; COALESCE keeps the result boolean so negation behaves
+                            string inClause = names.Count == 0 ? "0" : $"COALESCE({column} IN ({string.Join(", ", names)}), 0)";
+                            return hasNull ? $"({column} IS NULL OR {inClause})" : $"({inClause} = 1)";
                         }
                     }
                 }
