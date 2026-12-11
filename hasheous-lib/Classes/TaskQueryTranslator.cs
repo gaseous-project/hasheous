@@ -248,13 +248,37 @@ namespace hasheous_server.Classes
                     || (e is UnaryExpression { NodeType: ExpressionType.Convert } u && IsNullConstant(u.Operand));
             }
 
-            private static object? Evaluate(Expression e)
+            private object? Evaluate(Expression e)
             {
                 if (e is ConstantExpression c)
                 {
                     return c.Value;
                 }
+                var parameterFinder = new TaskParameterFinder(_param);
+                parameterFinder.Visit(e);
+                if (parameterFinder.Found)
+                {
+                    throw new NotSupportedException($"Unsupported task expression: {e}.");
+                }
                 return Expression.Lambda(e).Compile().DynamicInvoke();
+            }
+
+            private sealed class TaskParameterFinder : ExpressionVisitor
+            {
+                private readonly ParameterExpression _parameter;
+
+                public TaskParameterFinder(ParameterExpression parameter) => _parameter = parameter;
+
+                public bool Found { get; private set; }
+
+                protected override Expression VisitParameter(ParameterExpression node)
+                {
+                    if (node == _parameter)
+                    {
+                        Found = true;
+                    }
+                    return node;
+                }
             }
 
             private string AddParameter(object? value)
