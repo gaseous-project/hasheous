@@ -229,8 +229,9 @@ namespace Classes.ProcessQueue
                     }
                     catch (Exception ex)
                     {
-                        Console.WriteLine($"Error processing task ID {row["id"]}: {ex.Message}");
+                        Logging.Log(Logging.LogType.Warning, "Task Result Parser", $"Error processing task ID {row["id"]}: {ex.Message}", ex);
                         taskItem.Status = QueueItemStatus.Failed;
+                        taskItem.ErrorMessage = ex.ToString();
                         taskItem.CompletedAt = DateTime.UtcNow;
                         await taskItem.Commit();
                     }
@@ -238,7 +239,7 @@ namespace Classes.ProcessQueue
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error in TaskResultParser: {ex.Message}");
+                Logging.Log(Logging.LogType.Critical, "Task Result Parser", $"Error in TaskResultParser: {ex.Message}", ex);
             }
 
             try
@@ -255,14 +256,14 @@ namespace Classes.ProcessQueue
                         }
                         catch (Exception ex)
                         {
-                            Console.WriteLine($"Error unregistering stale client ID {client.Id}: {ex.Message}");
+                            Logging.Log(Logging.LogType.Warning, "Task Result Parser", $"Error unregistering stale client ID {client.Id}: {ex.Message}", ex);
                         }
                     }
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error pruning stale clients: {ex.Message}");
+                Logging.Log(Logging.LogType.Warning, "Task Result Parser", $"Error pruning stale clients: {ex.Message}", ex);
             }
 
             try
@@ -289,14 +290,14 @@ namespace Classes.ProcessQueue
                         }
                         catch (Exception ex)
                         {
-                            Console.WriteLine($"Error resetting stale task ID {staleTask.Id}: {ex.Message}");
+                            Logging.Log(Logging.LogType.Warning, "Task Result Parser", $"Error resetting stale task ID {staleTask.Id}: {ex.Message}", ex);
                         }
                     }
                 }
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error resetting stale tasks: {ex.Message}");
+                Logging.Log(Logging.LogType.Warning, "Task Result Parser", $"Error resetting stale tasks: {ex.Message}", ex);
             }
 
             return null; // Assuming the method returns void, we return null here.

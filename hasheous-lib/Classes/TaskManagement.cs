@@ -621,15 +621,6 @@ namespace hasheous_server.Classes.Tasks.Clients
         }
 
         /// <summary>
-        /// Retrieves all tasks currently in the task queue.
-        /// </summary>
-        /// <returns>A list of <see cref="QueueItemModel"/> representing all tasks in the queue.</returns>
-        public static List<QueueItemModel> GetAllTasks()
-        {
-            return GetAllTasksInternal("SELECT * FROM `Task_Queue`;", new Dictionary<string, object>());
-        }
-
-        /// <summary>
         /// Retrieves all tasks in the queue for the specified data object.
         /// </summary>
         /// <param name="dataObjectId">The identifier of the data object whose tasks should be returned.</param>
@@ -640,6 +631,40 @@ namespace hasheous_server.Classes.Tasks.Clients
             {
                 { "@dataobjectid", dataObjectId }
             });
+        }
+
+        /// <summary>
+        /// Retrieves all child tasks for the specified parent task ID.
+        /// </summary>
+        /// <param name="parentId">The ID of the parent task.</param>
+        /// <returns>A list of <see cref="QueueItemModel"/> instances that are children of the specified parent task.</returns>
+        public static List<QueueItemModel> GetChildTasks(long parentId)
+        {
+            return GetAllTasksInternal("SELECT * FROM `Task_Queue` WHERE `parent_task_id` = @parent_id;", new Dictionary<string, object>
+            {
+                { "@parent_id", parentId }
+            });
+        }
+
+        /// <summary>
+        /// Retrieves tasks matching a LINQ predicate, translated to a parameterised SQL query.
+        /// </summary>
+        /// <param name="predicate">Filter, e.g. <c>t =&gt; t.Status == QueueItemStatus.Pending &amp;&amp; t.DataObjectId == 5</c>. Null returns all tasks.</param>
+        /// <param name="orderBy">Optional ordering property, e.g. <c>t =&gt; t.CreatedAt</c>.</param>
+        /// <param name="descending">Whether ordering is descending.</param>
+        /// <param name="limit">Optional maximum number of rows.</param>
+        /// <param name="offset">Optional rows to skip (used with <paramref name="limit"/>).</param>
+        /// <returns>The matching <see cref="QueueItemModel"/> instances.</returns>
+        /// <exception cref="NotSupportedException">The expression uses an unsupported property, operator or method.</exception>
+        public static List<QueueItemModel> GetTasks(
+            System.Linq.Expressions.Expression<Func<QueueItemModel, bool>>? predicate = null,
+            System.Linq.Expressions.Expression<Func<QueueItemModel, object?>>? orderBy = null,
+            bool descending = false,
+            int? limit = null,
+            int? offset = null)
+        {
+            var (sql, parameters) = TaskQueryTranslator.Translate(predicate, orderBy, descending, limit, offset);
+            return GetAllTasksInternal(sql, parameters);
         }
 
         public static QueueItemStatus? GetClientTaskStatus(long clientId)

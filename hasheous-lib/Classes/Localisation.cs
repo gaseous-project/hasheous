@@ -1,10 +1,12 @@
 using System.Collections.Concurrent;
 using System.Data;
+using System.Linq.Expressions;
 using System.Reflection;
 using System.Text.Json;
 using Classes;
 using hasheous_server.Classes.Tasks.Clients;
 using hasheous_server.Models;
+using hasheous_server.Models.Tasks;
 
 namespace hasheous_server.Classes
 {
@@ -383,40 +385,40 @@ namespace hasheous_server.Classes
             }
         }
 
+        private static readonly Expression<Func<QueueItemModel, bool>> LocalisationTaskPredicate =
+            task => task.TaskName == TaskType.AILocalisationGeneration || task.TaskName == TaskType.AILocalisationGenerationRegional;
+
         /// <summary>
-        /// Resets localisation tasks for the specified locale, or all locales if the locale is en
+        /// Resets localisation tasks for the specified locale, or all locales if the locale is en.
         /// </summary>
-        /// <param name="locale">
-        /// The locale to reset localisation tasks for. If set to "en", all locales will be reset.
-        /// </param>
-        private async static Task ResetLocalisationTasks(string locale)
+        /// <param name="locale">The changed locale.</param>
+        private static async Task ResetLocalisationTasks(string locale)
         {
-            if (locale == "en")
+            var tasks = TaskManagement.GetTasks(LocalisationTaskPredicate);
+            foreach (var task in SelectLocalisationTasksToReset(locale, tasks))
             {
-                // Reset all localisation tasks
-                TaskManagement.GetAllTasks().Where(task => task.TaskName == Models.Tasks.TaskType.AILocalisationGeneration || task.TaskName == Models.Tasks.TaskType.AILocalisationGenerationRegional).ToList().ForEach(async task => await task.Reset());
+                await task.Reset();
             }
-            else
+        }
+
+        private static IEnumerable<QueueItemModel> SelectLocalisationTasksToReset(string locale, IEnumerable<QueueItemModel> tasks)
+        {
+            if (string.Equals(locale, "en", StringComparison.OrdinalIgnoreCase))
             {
-                // Reset localisation tasks for the specified locale and child locales
-                // get all tasks that start with the specified locale
-                var tasks = TaskManagement.GetAllTasks().Where(task => (task.TaskName == Models.Tasks.TaskType.AILocalisationGeneration || task.TaskName == Models.Tasks.TaskType.AILocalisationGenerationRegional) && task.Parameters != null && task.Parameters.ContainsKey("language") && task.Parameters["language"] == locale.Split("-")[0]).ToList();
-
-                // get the culture for the requested locale
-                var culture = new System.Globalization.CultureInfo(locale);
-
-                // if locale is the parent language, reset all child tasks for this language
-                if (locale.ToLowerInvariant() == culture.TwoLetterISOLanguageName)
-                {
-                    foreach (var task in tasks)
-                    {
-                        if (task.Parameters != null && task.Parameters["language"] != null && task.Parameters["language"] != culture.TwoLetterISOLanguageName)
-                        {
-                            await task.Reset();
-                        }
-                    }
-                }
+                return tasks;
             }
+
+            var culture = new System.Globalization.CultureInfo(locale);
+            if (!string.Equals(locale, culture.TwoLetterISOLanguageName, StringComparison.OrdinalIgnoreCase))
+            {
+                return Enumerable.Empty<QueueItemModel>();
+            }
+
+            string childPrefix = culture.Name + "-";
+            return tasks.Where(task => task.Parameters != null
+                && task.Parameters.TryGetValue("language", out string? language)
+                && language != null
+                && language.StartsWith(childPrefix, StringComparison.OrdinalIgnoreCase));
         }
 
         public static LocalisationItem ConvertStringsToTranslationItem(LocalisationItem localisationItem)
