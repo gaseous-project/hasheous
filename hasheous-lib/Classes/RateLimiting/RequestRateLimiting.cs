@@ -583,6 +583,36 @@ namespace Classes.RateLimiting
 
             public RateLimiter[] Limiters { get; }
 
+            public async Task<(bool IsAcquired, TimeSpan? RetryAfter)> TryAcquireAsync(
+                CancellationToken cancellationToken)
+            {
+                List<RateLimitLease> acquiredLeases = new(Limiters.Length);
+                try
+                {
+                    foreach (RateLimiter limiter in Limiters)
+                    {
+                        RateLimitLease lease = await limiter.AcquireAsync(1, cancellationToken);
+                        if (!lease.IsAcquired)
+                        {
+                            TimeSpan? retryAfter = TryGetRetryAfter(lease);
+                            lease.Dispose();
+                            return (false, retryAfter);
+                        }
+
+                        acquiredLeases.Add(lease);
+                    }
+
+                    return (true, null);
+                }
+                finally
+                {
+                    foreach (RateLimitLease lease in acquiredLeases)
+                    {
+                        lease.Dispose();
+                    }
+                }
+            }
+
             public void Dispose()
             {
                 foreach (RateLimiter limiter in Limiters)
@@ -659,25 +689,19 @@ namespace Classes.RateLimiting
                 _limiterLastUsed[limiterKey] = DateTime.UtcNow;
                 try
                 {
-                    foreach (RateLimiter limiter in limiterSet.Limiters)
-                    {
-                        using RateLimitLease lease = await limiter.AcquireAsync(1, cancellationToken);
-                        if (!lease.IsAcquired)
+                    (bool isAcquired, TimeSpan? retryAfter) = await limiterSet.TryAcquireAsync(cancellationToken);
+                    return isAcquired
+                        ? new RateLimitDecision
                         {
-                            return new RateLimitDecision
-                            {
-                                Allowed = false,
-                                ProfileName = profile.Name,
-                                RetryAfter = TryGetRetryAfter(lease)
-                            };
+                            Allowed = true,
+                            ProfileName = profile.Name
                         }
-                    }
-
-                    return new RateLimitDecision
-                    {
-                        Allowed = true,
-                        ProfileName = profile.Name
-                    };
+                        : new RateLimitDecision
+                        {
+                            Allowed = false,
+                            ProfileName = profile.Name,
+                            RetryAfter = retryAfter
+                        };
                 }
                 catch (ObjectDisposedException) when (attempt == 0)
                 {
