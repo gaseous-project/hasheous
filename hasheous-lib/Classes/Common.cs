@@ -663,7 +663,8 @@ namespace Classes
 		/// Trims a signature game name down to a value suitable for data object name searching.
 		/// </summary>
 		/// <param name="name">The signature game name to trim</param>
-		/// <returns>The trimmed name</returns>
+		/// <returns>The trimmed name; the untrimmed name when trimming would leave nothing; empty only
+		/// when the name itself is empty</returns>
 		public static string TrimSignatureGameName(string? name)
 		{
 			if (string.IsNullOrWhiteSpace(name))
@@ -693,6 +694,14 @@ namespace Classes
 			if (idx >= 0)
 			{
 				gameName = gameName.Substring(0, idx);
+			}
+
+			// a name that is nothing but the non-game prefix, a parenthetical or a version trims
+			// away entirely: keep it untrimmed, since SearchDataObject ignores an empty name and
+			// would match any data object on the platform
+			if (string.IsNullOrWhiteSpace(gameName))
+			{
+				return name.Trim();
 			}
 
 			return gameName;

@@ -247,6 +247,13 @@ namespace Classes
 
                 string gameName = TrimSignatureGameName(discoveredSignature.Game.Name);
 
+                // a signature without a name can't be matched or created by name: SearchDataObject
+                // ignores an empty name and would return any game on the platform
+                if (string.IsNullOrWhiteSpace(gameName))
+                {
+                    throw new HashNotFoundException("The signature for the provided hash has no game name to match or create a game with.");
+                }
+
                 // check if the game exists - create a new one if it doesn't
                 game = await dataObjects.SearchDataObject(DataObjects.DataObjectType.Game, gameName, new List<DataObjects.DataObjectSearchCriteriaItem>
                     {
