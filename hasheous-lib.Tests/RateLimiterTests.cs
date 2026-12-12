@@ -194,6 +194,33 @@ public class RateLimiterWindowTests
     }
 
     [Fact]
+    public async Task BothConfiguredWindowsUseTheFixedWindowFirstLimit()
+    {
+        DynamicRateLimitManager manager = CreateManager(new RateLimitProfile
+        {
+            Name = "Both windows",
+            FixedWindow = new FixedWindowRateLimitSettings
+            {
+                PermitLimit = 1,
+                WindowSeconds = 30
+            },
+            SlidingWindow = new SlidingWindowRateLimitSettings
+            {
+                PermitLimit = 2,
+                WindowSeconds = 30,
+                SegmentsPerWindow = 3
+            }
+        });
+        DefaultHttpContext context = new();
+
+        RateLimitDecision first = await manager.AcquireLeaseAsync(context, CancellationToken.None);
+        RateLimitDecision second = await manager.AcquireLeaseAsync(context, CancellationToken.None);
+
+        Assert.True(first.Allowed);
+        Assert.False(second.Allowed);
+    }
+
+    [Fact]
     public void ProfilesWithoutWindowSettingsRetainFixedWindowDefaults()
     {
         DynamicRateLimitManager manager = CreateManager(new RateLimitProfile
