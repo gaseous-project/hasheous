@@ -7,6 +7,10 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  packages: read
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
