@@ -45,6 +45,14 @@ namespace hasheous_server.Controllers.v1_0
             }
             else
             {
+                // redirect to s3 if enabled and image.Source is s3
+                if (Config.S3StorageConfiguration.Enabled && image.source == ImageItem.ImageSource.S3)
+                {
+                    string key = $"{image.Id}{image.extension}";
+                    string url = $"{Config.S3StorageConfiguration.Host}/{Config.S3StorageConfiguration.DefaultBucket}/HasheousImages/{key}";
+                    return Redirect(url);
+                }
+
                 System.Net.Mime.ContentDisposition cd = new System.Net.Mime.ContentDisposition
                 {
                     FileName = image.Id + image.extension,

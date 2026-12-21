@@ -698,19 +698,19 @@ public static class StartupExtensions
                         string image = "/images/logo.svg";
                         if (!string.IsNullOrEmpty(dataobjectImage))
                         {
-                            if (Directory.Exists(Config.LibraryConfiguration.LibraryMetadataDirectory_HasheousImages))
-                            {
-                                var files = Directory.GetFiles(Config.LibraryConfiguration.LibraryMetadataDirectory_HasheousImages, $"{dataobjectImage}.*");
-                                if (files.Length > 0)
-                                {
-                                    var file = files[0];
-                                    var ext = Path.GetExtension(file).ToLower();
-                                    if (ext == ".svg" || ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" || ext == ".avif" || ext == ".gif" || ext == ".svg" || ext == ".bmp" || ext == ".tiff" || ext == ".tif" || ext == ".ico" || ext == ".jfif" || ext == ".pjpeg" || ext == ".pjp")
-                                    {
-                                        image = $"{context.Request.Scheme}://{context.Request.Host}/api/v1/images/og_{dataobjectImage}.png";
-                                    }
-                                }
-                            }
+                            // if (Directory.Exists(Config.LibraryConfiguration.LibraryMetadataDirectory_HasheousImages))
+                            // {
+                            // var files = Directory.GetFiles(Config.LibraryConfiguration.LibraryMetadataDirectory_HasheousImages, $"{dataobjectImage}.*");
+                            // if (files.Length > 0)
+                            // {
+                            // var file = files[0];
+                            // var ext = Path.GetExtension(file).ToLower();
+                            // if (ext == ".svg" || ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" || ext == ".avif" || ext == ".gif" || ext == ".svg" || ext == ".bmp" || ext == ".tiff" || ext == ".tif" || ext == ".ico" || ext == ".jfif" || ext == ".pjpeg" || ext == ".pjp")
+                            // {
+                            image = $"{context.Request.Scheme}://{context.Request.Host}/api/v1/images/og_{dataobjectImage}.png";
+                            // }
+                            // }
+                            // }
                         }
                         string encodedType = WebUtility.HtmlEncode(typeVals);
                         var canonical = $"{context.Request.Scheme}://{context.Request.Host}{context.Request.Path}?page=dataobjectdetail&type={encodedType}&id={id}";

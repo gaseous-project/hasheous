@@ -190,6 +190,26 @@ namespace Classes
                 return null;
             }
         }
+
+        /// <summary>
+        /// Finds keys directly under a prefix whose file name, minus extension, equals the given name.
+        /// </summary>
+        public async Task<List<string>> FindKeysByNameAsync(string bucketName, string prefix, string nameWithoutExtension, CancellationToken cancellationToken = default)
+        {
+            string folder = string.IsNullOrEmpty(prefix) ? "" : prefix.TrimEnd('/') + "/";
+
+            List<S3Object> candidates = await ListObjectsAsync(bucketName, folder + nameWithoutExtension, cancellationToken);
+
+            return candidates
+                .Select(o => o.Key)
+                .Where(key =>
+                {
+                    string relative = key.Substring(folder.Length);
+                    return !relative.Contains('/') &&
+                           string.Equals(Path.GetFileNameWithoutExtension(relative), nameWithoutExtension, StringComparison.Ordinal);
+                })
+                .ToList();
+        }
     }
 
     /// <summary>
