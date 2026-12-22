@@ -28,7 +28,7 @@ namespace hasheous_server.Classes
             string hash;
             using (var sha1 = new System.Security.Cryptography.SHA1CryptoServiceProvider())
             {
-                hash = string.Concat(sha1.ComputeHash(bytes).Select(x => x.ToString("X2")));
+                hash = string.Concat(sha1.ComputeHash(bytes).Select(x => x.ToString("X2"))).ToUpperInvariant();
             }
 
             // save the image to disk
@@ -39,12 +39,32 @@ namespace hasheous_server.Classes
             }
             await File.WriteAllBytesAsync(filePath, bytes);
 
+            // upload the file to S3 if enabled
+            if (Config.S3StorageConfiguration.Enabled)
+            {
+                var storageResolver = new StorageFallbackResolver();
+                var uploadResult = await storageResolver.UploadLocalFileToS3Async(filePath, Config.S3StorageConfiguration.DefaultBucket, "HasheousImages/" + Path.GetFileName(filePath));
+                if (uploadResult)
+                {
+                    File.Delete(filePath);
+                    Logging.Log(Logging.LogType.Information, "Images", "Uploaded image " + Path.GetFileName(filePath) + " to S3.");
+                }
+                else
+                {
+                    // log the failure to upload to S3 - system will try again when Daily maintenance runs
+                    Logging.Log(Logging.LogType.Warning, "Images", "Failed to upload image " + Path.GetFileName(filePath) + " to S3.");
+                }
+            }
+
             // return the hash
             return hash;
         }
 
         public async Task<ImageItem?> GetImage(string sha1hash)
         {
+            // normalise the hash to uppercase as it is stored in uppercase
+            sha1hash = sha1hash.ToUpperInvariant();
+
             // check if the image exists on disk first before querying the database
             var diskImage = Common.GetFileNameWithExtension(Config.LibraryConfiguration.LibraryMetadataDirectory_HasheousImages, sha1hash);
             if (diskImage != null)
@@ -57,12 +77,41 @@ namespace hasheous_server.Classes
                         Id = sha1hash,
                         content = await File.ReadAllBytesAsync(filePath),
                         mimeType = supportedImages[Path.GetExtension(diskImage)],
-                        extension = Path.GetExtension(diskImage)
+                        extension = Path.GetExtension(diskImage),
+                        source = ImageItem.ImageSource.Disk
                     };
                 }
             }
 
-            // if not found on disk, query the database
+            // check s3 if enabled
+            if (Config.S3StorageConfiguration.Enabled)
+            {
+                try
+                {
+                    var s3 = new S3StorageTools();
+                    List<string> keys = await s3.FindKeysByNameAsync(Config.S3StorageConfiguration.DefaultBucket, "HasheousImages", sha1hash);
+                    string? key = keys.FirstOrDefault();
+
+                    if (key != null)
+                    {
+                        // image found - return an ImageItem minus the content as callers should redirect browsers to the target content
+                        return new ImageItem
+                        {
+                            Id = sha1hash,
+                            content = new byte[0],
+                            mimeType = supportedImages[Path.GetExtension(key)],
+                            extension = Path.GetExtension(key),
+                            source = ImageItem.ImageSource.S3
+                        };
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Logging.Log(Logging.LogType.Warning, "Images", "Failed to check S3 for image " + sha1hash + ": " + ex.Message);
+                }
+            }
+
+            // if not found on disk, query the database - this shouldn't happen anymore, but we keep it for backward compatibility
             Database db = new Database(Database.databaseType.MySql, Config.DatabaseConfiguration.ConnectionString);
             string sql = "SELECT Content, Extension FROM Images WHERE Id=@id";
             DataTable data = await db.ExecuteCMDAsync(sql, new Dictionary<string, object>{
@@ -88,10 +137,55 @@ namespace hasheous_server.Classes
 
         public async Task<ImageItem?> GetOpenGraphImage(string sha1hash)
         {
+            // normalise the hash to uppercase as it is stored in uppercase
+            sha1hash = sha1hash.ToUpperInvariant();
+
             var image = await GetImage(sha1hash);
             if (image == null)
             {
                 return null;
+            }
+
+            // if the content is from s3, we should fetch the actual content before generating the open graph image
+            if (Config.S3StorageConfiguration.Enabled && image.source == ImageItem.ImageSource.S3)
+            {
+                try
+                {
+                    var s3 = new S3StorageTools();
+                    string key = $"HasheousImages/{sha1hash}{image.extension}";
+                    if (await s3.OpenReadStreamAsync(Config.S3StorageConfiguration.DefaultBucket, key) is S3ObjectStream stream)
+                    {
+                        try
+                        {
+                            await using var ms = new MemoryStream();
+                            await stream.Stream.CopyToAsync(ms);
+                            image.content = ms.ToArray();
+
+                            // reset source to disk to avoid redirecting to S3 again
+                            image.source = ImageItem.ImageSource.Disk;
+                        }
+                        catch
+                        {
+                            // failed to read from S3, reset source to disk
+                            image.source = ImageItem.ImageSource.Disk;
+                        }
+                        finally
+                        {
+                            // ensure the stream is disposed even if an exception occurs
+                            await stream.DisposeAsync();
+                        }
+                    }
+                }
+                catch
+                {
+                    // s3 is unavailable - we can't fetch the content, reset it to disk to avoid redirecting to S3 again
+                    image.source = ImageItem.ImageSource.Disk;
+                }
+            }
+            else if (image.source == ImageItem.ImageSource.S3)
+            {
+                // s3 is unavailable - we can't fetch the content, reset it to disk to avoid redirecting to S3 again
+                image.source = ImageItem.ImageSource.Disk;
             }
 
             // return the generated open graph image
