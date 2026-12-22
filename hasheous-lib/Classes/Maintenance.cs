@@ -135,6 +135,49 @@ namespace Classes
                     }
                 }
             }
+            else
+            {
+                // if S3 is enabled, migrate images to S3 storage - but only if the previous migration to filesystem is finished
+                if (Config.S3StorageConfiguration.Enabled)
+                {
+                    if (Directory.Exists(Config.LibraryConfiguration.LibraryMetadataDirectory_HasheousImages))
+                    {
+                        // Migrate images to S3 storage in chunks of 1000
+                        int chunkSize = 1000;
+                        int counter = 0;
+                        var imageFiles = Directory.GetFiles(Config.LibraryConfiguration.LibraryMetadataDirectory_HasheousImages);
+                        var storageResolver = new StorageFallbackResolver();
+                        foreach (var imageFile in imageFiles)
+                        {
+                            counter++;
+
+                            // Upload each image file to S3
+                            try
+                            {
+                                var uploadSuccess = await storageResolver.UploadLocalFileToS3Async(imageFile, Config.S3StorageConfiguration.DefaultBucket, "HasheousImages/" + Path.GetFileName(imageFile), true);
+                                if (uploadSuccess)
+                                {
+                                    File.Delete(imageFile);
+                                    Logging.Log(Logging.LogType.Information, "Maintenance", "Migrated image " + Path.GetFileName(imageFile) + " to S3.");
+                                }
+                                else
+                                {
+                                    Logging.Log(Logging.LogType.Warning, "Maintenance", "Failed to migrate image " + Path.GetFileName(imageFile) + " to S3.");
+                                }
+                            }
+                            catch (Exception ex)
+                            {
+                                Logging.Log(Logging.LogType.Warning, "Maintenance", "Exception occurred while migrating image " + Path.GetFileName(imageFile) + " to S3: " + ex.Message, ex);
+                            }
+
+                            if (counter >= chunkSize)
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
 
             // delete all metadata sources of type None - this shouldn't happen, but just in case
             sql = "DELETE FROM DataObject_MetadataMap WHERE SourceId = @sourceid LIMIT 1000; SELECT ROW_COUNT() AS AffectedRows;";
