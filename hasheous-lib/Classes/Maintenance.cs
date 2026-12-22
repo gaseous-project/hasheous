@@ -152,15 +152,22 @@ namespace Classes
                             counter++;
 
                             // Upload each image file to S3
-                            var uploadSuccess = await storageResolver.UploadLocalFileToS3Async(imageFile, Config.S3StorageConfiguration.DefaultBucket, "HasheousImages/" + Path.GetFileName(imageFile));
-                            if (uploadSuccess)
+                            try
                             {
-                                File.Delete(imageFile);
-                                Logging.Log(Logging.LogType.Information, "Maintenance", "Migrated image " + Path.GetFileName(imageFile) + " to S3.");
+                                var uploadSuccess = await storageResolver.UploadLocalFileToS3Async(imageFile, Config.S3StorageConfiguration.DefaultBucket, "HasheousImages/" + Path.GetFileName(imageFile), true);
+                                if (uploadSuccess)
+                                {
+                                    File.Delete(imageFile);
+                                    Logging.Log(Logging.LogType.Information, "Maintenance", "Migrated image " + Path.GetFileName(imageFile) + " to S3.");
+                                }
+                                else
+                                {
+                                    Logging.Log(Logging.LogType.Warning, "Maintenance", "Failed to migrate image " + Path.GetFileName(imageFile) + " to S3.");
+                                }
                             }
-                            else
+                            catch (Exception ex)
                             {
-                                Logging.Log(Logging.LogType.Warning, "Maintenance", "Failed to migrate image " + Path.GetFileName(imageFile) + " to S3.");
+                                Logging.Log(Logging.LogType.Warning, "Maintenance", "Exception occurred while migrating image " + Path.GetFileName(imageFile) + " to S3: " + ex.Message, ex);
                             }
 
                             if (counter >= chunkSize)

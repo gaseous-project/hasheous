@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Classes;
 using hasheous_server.Classes;
 using hasheous_server.Models;
@@ -14,6 +15,8 @@ namespace hasheous_server.Controllers.v1_0
     [Authorize]
     public class ImagesController : ControllerBase
     {
+        public static readonly Regex ValidId = new("^[A-Fa-f0-9]{40}$", RegexOptions.Compiled);
+
         [MapToApiVersion("1.0")]
         [HttpGet]
         [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
@@ -29,13 +32,29 @@ namespace hasheous_server.Controllers.v1_0
             // remove any file extension from the id
             Id = Id.Split('.')[0];
 
+            Id = string.Join('/', (Id ?? string.Empty)
+                .Split('/', StringSplitOptions.RemoveEmptyEntries)
+                .Select(Uri.EscapeDataString));
+
             ImageItem? image;
             if (Id.StartsWith("og_"))
             {
+                // validate the id against the regex - Id must be a SHA-1 hash
+                if (!ValidId.IsMatch(Id.Substring(3)))
+                {
+                    return NotFound();
+                }
+
                 image = await images.GetOpenGraphImage(Id.Substring(3));
             }
             else
             {
+                // validate the id against the regex - Id must be a SHA-1 hash
+                if (!ValidId.IsMatch(Id))
+                {
+                    return NotFound();
+                }
+
                 image = await images.GetImage(Id);
             }
 
