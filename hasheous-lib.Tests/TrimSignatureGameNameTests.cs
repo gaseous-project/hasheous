@@ -39,6 +39,19 @@ public class TrimSignatureGameNameTests
     }
 
     [Theory]
+    [InlineData("ZZZ(notgame):", "ZZZ(notgame):")]
+    [InlineData("ZZZ(notgame): (Japan)", "ZZZ(notgame): (Japan)")]
+    [InlineData("(Unknown)", "(Unknown)")]
+    [InlineData("v1.0", "v1.0")]
+    [InlineData("  Rev 1  ", "Rev 1")]
+    public void NamesThatTrimAwayEntirelyKeepTheirUntrimmedForm(string name, string expected)
+    {
+        // SearchDataObject ignores an empty name, so a name trimmed down to nothing would match
+        // whichever data object it finds first on the platform.
+        Assert.Equal(expected, Common.TrimSignatureGameName(name));
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("   ")]
     public void EmptyAndWhitespaceNamesReturnEmpty(string name)
