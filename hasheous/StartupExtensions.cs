@@ -258,7 +258,13 @@ public static class StartupExtensions
     {
         if (Config.RedisConfiguration.Enabled)
         {
-            services.AddSingleton<IConnectionMultiplexer>(ConnectionMultiplexer.Connect(Config.RedisConfiguration.HostName + ":" + Config.RedisConfiguration.Port));
+            var options = new ConfigurationOptions
+            {
+                EndPoints = { { Config.RedisConfiguration.HostName, Config.RedisConfiguration.Port } },
+                AbortOnConnectFail = false
+            };
+
+            services.AddSingleton<IConnectionMultiplexer>(ConnectionMultiplexer.Connect(options));
             services.AddHttpClient();
         }
         return services;
