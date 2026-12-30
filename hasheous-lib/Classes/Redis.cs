@@ -24,9 +24,12 @@ namespace hasheous.Classes
         {
             lazyConnection = new Lazy<ConnectionMultiplexer>(() =>
             {
-                // Replace with your Redis connection string if needed
-                string redisConnectionString = Config.RedisConfiguration.HostName + ":" + Config.RedisConfiguration.Port;
-                return ConnectionMultiplexer.Connect(redisConnectionString);
+                var options = new ConfigurationOptions
+                {
+                    EndPoints = { { Config.RedisConfiguration.HostName, Config.RedisConfiguration.Port } },
+                    AbortOnConnectFail = false
+                };
+                return ConnectionMultiplexer.Connect(options);
             });
         }
 

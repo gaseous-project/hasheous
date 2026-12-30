@@ -773,7 +773,7 @@ namespace hasheous_server.Classes.MetadataLib
             public static string Endpoint(long jeuid, long systemid, string media, string? type)
             {
                 string endpointName = "";
-                switch (type)
+                switch (media)
                 {
                     case "video":
                     case "video-normalized":
@@ -795,7 +795,7 @@ namespace hasheous_server.Classes.MetadataLib
                 }
 
                 string mediaParam = media;
-                if (!String.IsNullOrEmpty(type))
+                if (!String.IsNullOrWhiteSpace(type))
                 {
                     mediaParam = $"{media}({type})";
                 }

@@ -1401,7 +1401,7 @@ namespace hasheous_server.Controllers.v1_0
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [Route("ScreenScraper/media{endpoint}.php")]
         [ResponseCache(CacheProfileName = "7Days")]
-        public async Task<IActionResult> GetScreenScraperMedia(string endpoint, long systemeid, long jeuid, string media, bool? redirect = null)
+        public async Task<IActionResult> GetScreenScraperMedia(string endpoint, long systemeid, long jeuid, string media, string? region = "", bool? redirect = null)
         {
             // Validate media to prevent path traversal
             if (media.Contains("..") || media.Contains("/") || media.Contains("\\"))
@@ -1489,8 +1489,14 @@ namespace hasheous_server.Controllers.v1_0
                     break;
             }
 
-            string resourcePath = $"{mediaTypeDirectory}/{systemeid}/{jeuid}/{media}.{extension}";
-            string url = Classes.MetadataLib.MetadataScreenScraper.ssMedia.Endpoint(jeuid, systemeid, media, null);
+            string mediaParam = media;
+            if (!String.IsNullOrWhiteSpace(region))
+            {
+                mediaParam = $"{media}({region})";
+            }
+
+            string resourcePath = $"{mediaTypeDirectory}/{systemeid}/{jeuid}/{mediaParam}.{extension}";
+            string url = Classes.MetadataLib.MetadataScreenScraper.ssMedia.Endpoint(jeuid, systemeid, media, region);
 
             string serviceName = "Screenscraper";
 
@@ -2100,7 +2106,7 @@ namespace hasheous_server.Controllers.v1_0
                                     }
                                     mediaFileName += $".{media.format ?? "jpg"}";
 
-                                    var mediaFileDataResponse = await GetScreenScraperMedia(mediaType, long.Parse(ssGameObj.systeme.id), (long)ssGameObj.id, mediaType);
+                                    var mediaFileDataResponse = await GetScreenScraperMedia(mediaType, long.Parse(ssGameObj.systeme.id), (long)ssGameObj.id, mediaType, mediaRegion);
 
                                     if (mediaFileDataResponse is NotFoundObjectResult)
                                     {
