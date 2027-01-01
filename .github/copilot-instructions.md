@@ -279,6 +279,7 @@ If something is unclear or missing (e.g., additional services, tests, or new aut
   - Requires every candidate token to map to a result token with exact or near-exact matching.
   - Uses Levenshtein-based token scoring and penalizes unmatched extra result tokens/large length differences.
   - Returns high score for exact matches; automatic acceptance threshold currently uses `>= 8` in SteamGridDB matching.
+  - IGDB game matching uses it for a full text search (`Games.SearchType.search`) that returns a single game, since that search matches on any shared word. Single results of the `where` searches are accepted without it: those already match the searched name against the game's name, alternative names or localised names.
 
 - Email verification system
   - "Verified Email" role is automatically assigned/removed based on `user.EmailConfirmed` status.

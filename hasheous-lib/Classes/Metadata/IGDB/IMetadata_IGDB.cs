@@ -90,7 +90,12 @@ namespace hasheous_server.Classes.MetadataLib
                             {
                                 if (games.Length == 1)
                                 {
-                                    // exact match found
+                                    // one result is only a match if its name is - a full text search returns any game sharing a word
+                                    if (!IsSingleResultAcceptable(searchType, candidate, games[0].Name))
+                                    {
+                                        continue;
+                                    }
+
                                     var idVal = games[0].Id;
                                     if (!idVal.HasValue)
                                     {
@@ -152,6 +157,25 @@ namespace hasheous_server.Classes.MetadataLib
             }
 
             return DataObjectSearchResults;
+        }
+
+        /// <summary>
+        /// Decides whether the only game returned by a search can be used as an automatic match.
+        /// </summary>
+        /// <param name="searchType">The type of search that returned the game.</param>
+        /// <param name="candidate">The name that was searched for.</param>
+        /// <param name="resultName">The name of the game that was returned.</param>
+        /// <returns>True if the game can be used as an automatic match.</returns>
+        public static bool IsSingleResultAcceptable(Games.SearchType searchType, string candidate, string? resultName)
+        {
+            // the where searches only return games with the candidate in their name, or in an alternative or
+            // localised name - which is why the result's own name can't be checked for those
+            if (searchType != Games.SearchType.search)
+            {
+                return true;
+            }
+
+            return Common.IsStrongNameMatch(candidate, resultName);
         }
     }
 }
